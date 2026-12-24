@@ -31,7 +31,7 @@ summary for the morning meeting.
 
 | Function | Flags |
 | --- | --- |
-| `hfc_duplicates` | The same ID twice |
+| `hfc_duplicates` | The same ID twice, and submissions with no ID |
 | `hfc_missing` | Blanks in questions that are never skipped |
 | `hfc_range` | Values outside a declared range |
 | `hfc_duration` | Interviews completed in a fraction of the expected time |
@@ -67,8 +67,14 @@ reports an error rate per type and no pooled rate.
 **Tolerance.** Set one for any recalled amount. Exact equality on a rupee
 figure reports a 90 per cent error rate.
 
-**Timezone.** ODK stamps UTC. A 09:00 interview in Bihar is 03:30 UTC.
-`hfc_outside_hours` takes `tz` and defaults to `Asia/Kolkata`.
+**Timezone.** ODK stamps UTC. A 09:00 interview in Bihar is 03:30 UTC. A stamp
+that ends in an offset, such as `09:00:00.000+05:30`, is read with it, and a stamp
+with no zone is taken as UTC. `hfc_outside_hours` and the working-day counts take
+`tz` and default to `Asia/Kolkata`.
+
+**"Don't know" codes.** -999, -998, -99 and -88 become blanks in the analysis
+columns. `field_daily_report` counts them in `dk_rate` when it reads the export
+itself, and does not report them as unanswered.
 
 **GPS radius.** Phone GPS is routinely 20 to 50 metres out, and worse under
 tree cover. A radius under about 100 m flags honest work. Pass the form's
@@ -81,7 +87,7 @@ Nothing here changes data. Each check flags; a person decides.
 
 ## Tests
 
-`tests/test_field_ops.R`, 82 checks, run on every pull request. For each check
+`tests/test_field_ops.R`, 103 checks, run on every pull request. For each check
 there is a test that it fires on the case it exists for and a test that it
 stays quiet on a similar honest case. The working-hours check passes a 03:30
 UTC interview when told the fieldwork was in India and flags it when left in

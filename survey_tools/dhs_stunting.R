@@ -192,7 +192,7 @@ dhs_stunting_report <- function(csv, benchmark = TRUE, tolerance = 0.5) {
               "whether the subgroup was filtered before estimation, and whether ",
               "the anthropometry flags were dropped before dividing by 100.")
     } else {
-      cat("\nEvery row reproduces the published figure. The pipeline is sound.\n")
+      cat("\nEvery row is within tolerance of the published figure.\n")
     }
   }
   invisible(est)

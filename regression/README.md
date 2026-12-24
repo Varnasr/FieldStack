@@ -1,10 +1,8 @@
-# Regression Scripts
+# Regression scripts
 
-These scripts demonstrate various regression models useful in public health and development economics. Improvements include:
+- `logistic_model.R`: a logistic model on simulated data, with odds ratios
+- `interaction_model.R`: an interaction between two continuous variables
+- `multicollinearity_check.R`: variance inflation factors, with the `car` package
 
-- Use of survey weights (`survey_weighted_model.R`)
-- Handling interactions (`interaction_model.R`)
-- Diagnostic tools like VIF (`multicollinearity_check.R`)
-- Base cases (`logistic_model.R`, `ols_script.R`) include interpretation via odds ratios or coefficients
-
-Each script is written for direct reuse with your datasets.
+None of these uses survey weights. For a weighted survey, build the design with
+`survey_tools/survey_summary.R` and fit with `survey::svyglm`.

@@ -1,6 +1,5 @@
 # Bullet chart using ggplot2
 library(ggplot2)
-library(dplyr)
 
 df <- data.frame(
   category = c("Target", "Achieved"),

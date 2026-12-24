@@ -43,22 +43,26 @@ that matter.
 | `notebooks/` | Four Quarto notebooks: education, public health, climate risk, MEL dashboard |
 | `regression/` | Logistic models, interaction terms, VIF |
 | `evaluation/` | SROI, cost-effectiveness, qualitative-to-quantitative conversion |
-| `custom_viz/`, `visualisation/` | Waterfall and bullet charts, sf maps, ggplot2 dashboards |
+| `custom_viz/`, `visualisation/` | Waterfall and bullet charts, an sf map, grouped and faceted bars |
 | `qualitative/` | Coding with quanteda |
 | `automated_reporting/` | Batch Quarto rendering and a monthly summary template |
 | `python_integration/` | Calling Python from R with reticulate |
-| `sample_data/` | Four small datasets |
-| `tests/` | testthat, 119 checks, run in CI |
+| `sample_data/` | Five small datasets, simulated under real district names |
+| `tests/` | testthat, 188 checks, run in CI |
 
 Several files in `evaluation/` and `custom_viz/` are demonstration scripts
 that run top to bottom rather than libraries.
 
 ## Getting started
 
-R 4.0 or later. Packages: tidyverse, haven, survey, ggplot2, quarto, testthat.
+R 4.0 or later. Packages: survey, dplyr, tidyr, ggplot2,
+testthat, and quarto with tidyverse for the notebooks. `field_ops/` needs none.
+
+```bash
+git clone https://github.com/Varnasr/FieldStack.git
+```
 
 ```r
-git clone https://github.com/Varnasr/FieldStack.git
 source("tests/run_all_tests.R")
 ```
 

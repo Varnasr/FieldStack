@@ -1,4 +1,3 @@
-
 ---
 title: "Climate Vulnerability Summary"
 format: html
@@ -7,13 +6,13 @@ editor: visual
 
 ```{r setup}
 library(tidyverse)
-source("scripts/climate_vulnerability_index.R")
+source("../scripts/climate_vulnerability_index.R")
 ```
 
 ## Load Climate Exposure Data
 
 ```{r}
-df <- read.csv("sample_data/climate_exposure.csv")
+df <- read.csv("../sample_data/climate_exposure.csv")
 head(df)
 ```
 

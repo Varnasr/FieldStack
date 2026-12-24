@@ -1,4 +1,3 @@
-
 ---
 title: "Education Outcomes Summary"
 format: html
@@ -7,13 +6,13 @@ editor: visual
 
 ```{r setup}
 library(tidyverse)
-source("scripts/education_outcomes.R")
+source("../scripts/education_outcomes.R")
 ```
 
 ## Load Education Outcome Data
 
 ```{r}
-df <- read.csv("sample_data/education_outcomes.csv")
+df <- read.csv("../sample_data/education_outcomes.csv")
 head(df)
 ```
 

@@ -1,5 +1,7 @@
-# Bar chart for Disease Burden
-library(tidyverse)
+# Grouped bar chart. The figures are made up and describe no real state.
+library(dplyr)
+library(ggplot2)
+library(tidyr)
 
 df <- tibble(
   state = c("Karnataka", "Bihar", "Kerala", "UP", "Assam"),
@@ -11,5 +13,5 @@ df %>%
   pivot_longer(-state, names_to = "type", values_to = "burden") %>%
   ggplot(aes(x = reorder(state, -burden), y = burden, fill = type)) +
   geom_col(position = "dodge") +
-  labs(title = "Disease Burden by State", x = "State", y = "DALYs per 100K") +
+  labs(title = "Disease burden by state (illustrative figures)", x = "State", y = "DALYs per 100K") +
   theme_minimal()

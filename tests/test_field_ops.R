@@ -430,3 +430,86 @@ test_that("an option outside the declared choice list raises", {
   expect_error(odk_split_multiple(df, "owns", options = c("1", "2")),
                "not in `options`")
 })
+
+# ---------------------------------------------------------------------------
+# Timestamps, blank ids and the evening run
+# ---------------------------------------------------------------------------
+
+write_export <- function(lines) {
+  path <- tempfile(fileext = ".csv")
+  writeLines(lines, path)
+  path
+}
+
+test_that("a timestamp with an offset is the same instant as its UTC form", {
+  same <- c("2026-01-15T17:00:00.000+05:30", "2026-01-15T11:30:00.000Z",
+            "2026-01-15 11:30:00", "2026-01-15 17:00:00 +0530",
+            "2026-01-15T06:30:00-05:00", "2026/01/15 11:30")
+  want <- rep(as.POSIXct("2026-01-15 11:30:00", tz = "UTC"), length(same))
+  expect_equal(as.numeric(.odk_time(same)), as.numeric(want))
+  expect_equal(as.numeric(.hfc_time(same, "start", "test")), as.numeric(want))
+})
+
+test_that("an afternoon interview stamped in local time is not outside hours", {
+  path <- write_export(c("id,start,end",
+    "A1,2026-01-15T17:00:00.000+05:30,2026-01-15T17:40:00.000+05:30",
+    "A2,2026-01-15T04:00:00.000+05:30,2026-01-15T04:40:00.000+05:30"))
+  df <- read_odk(path)
+  expect_equal(df$duration_minutes, c(40, 40))
+  expect_equal(hfc_outside_hours(df, "id", "start")$id, "A2")
+  raw <- read.csv(path)
+  expect_equal(hfc_outside_hours(raw, "id", "start")$id, "A2")
+  expect_equal(nrow(hfc_duration(raw, "id", "start", "end")), 0)
+})
+
+test_that("a timestamp that cannot be read stops the check rather than passing it", {
+  df <- data.frame(id = 1:2, start = c("2026-01-15 09:00:00", "Jan 15, 2026 9:00 AM"))
+  expect_error(hfc_outside_hours(df, "id", "start"), "Jan 15")
+})
+
+test_that("blank ids are reported as blank and not as copies of each other", {
+  issues <- hfc_duplicates(data.frame(id = c(NA, NA, "", "A1", "A1")), "id")
+  expect_equal(issues$check, c("missing_id", "duplicate_id"))
+  expect_match(issues$message[1], "^3 submission")
+  expect_match(issues$message[2], "^2 submissions")
+})
+
+test_that("a shared id names both enumerators", {
+  df <- data.frame(id = c("A1", "A1"), enum = c("E1", "E2"), q = c(1, NA))
+  issues <- run_hfc(df, "id", required = "q", enumerator = "enum")
+  expect_equal(unique(issues$enumerator), "E1, E2")
+})
+
+test_that("an early start belongs to its own local day", {
+  # 05:00 on the 16th in India is 23:30 UTC on the 15th.
+  df <- data.frame(e = "E1", at = as.POSIXct(c("2026-01-15 23:30", "2026-01-16 04:00"), tz = "UTC"))
+  expect_equal(enumerator_daily_load(df, "e", "at")$date, "2026-01-16")
+  expect_equal(enumerator_summary(df, "e", date = "at")$days_worked, 1)
+  expect_equal(enumerator_summary(df, "e", date = "at", tz = "UTC")$days_worked, 2)
+})
+
+test_that("a repeated main-survey id is announced before it is compared", {
+  main <- data.frame(id = c("A1", "A1", "A2"), roof = c("tin", "tile", "tin"))
+  back <- data.frame(id = c("A1", "A2"), roof = c("tile", "tin"))
+  expect_warning(back_check_compare(main, back, "id", list(roof = "type1")), "A1")
+})
+
+test_that("the evening run treats a don't-know code as an answer, from any folder", {
+  path <- write_export(c("id,enum,q,start,end",
+    "A1,E1,-999,2026-01-15T10:00:00.000+05:30,2026-01-15T10:40:00.000+05:30",
+    "A2,E1,,2026-01-15T11:00:00.000+05:30,2026-01-15T11:40:00.000+05:30",
+    "A3,E2,3,2026-01-15T12:00:00.000+05:30,2026-01-15T12:40:00.000+05:30"))
+  report <- normalizePath(fs_path("field_ops", "daily_report.R"))
+  old <- setwd(tempdir())
+  on.exit(setwd(old))
+  source(report)
+  capture.output(got <- field_daily_report(path, "id", enumerator = "enum", required = "q",
+                                           start = "start", end = "end", outdir = "reports"))
+  expect_equal(got$issues$id, "A2")
+  expect_equal(got$issues$check, "missing_required")
+  by <- got$enumerators[match(c("E1", "E2"), got$enumerators$enumerator), ]
+  expect_equal(by$dk_rate, c(0.5, 0))
+  expect_equal(by$missing_rate, c(0.5, 0))
+  expect_equal(by$median_minutes, c(40, 40))
+  expect_length(list.files("reports", "csv$"), 2)
+})

@@ -1,14 +1,20 @@
 # Survey Sampling Weights
 # Compute and apply weights for complex survey designs
 
-library(tidyverse)
+library(dplyr)
 
 #' Calculate base sampling weights (inverse probability of selection)
 #' @param df Data frame with survey data
 #' @param strata_col Column identifying strata
-#' @param strata_pop Named vector of stratum population sizes
+#' @param strata_pop Named vector of stratum population sizes, one for every
+#'   stratum in the data
 #' @return Data frame with base_weight column added
 calculate_base_weights <- function(df, strata_col = "stratum", strata_pop) {
+  absent <- setdiff(unique(as.character(df[[strata_col]])), names(strata_pop))
+  if (length(absent)) {
+    stop("calculate_base_weights: no population for stratum ",
+         paste(absent, collapse = ", "), call. = FALSE)
+  }
   df %>%
     group_by(.data[[strata_col]]) %>%
     mutate(
@@ -20,6 +26,9 @@ calculate_base_weights <- function(df, strata_col = "stratum", strata_pop) {
 }
 
 #' Trim extreme weights to reduce variance
+#'
+#' The trimmed weights no longer add to the population. Rescale them, for example
+#' w * sum(weights) / sum(w), before estimating a total.
 #' @param weights Vector of survey weights
 #' @param lower Lower percentile for trimming (default 0.01)
 #' @param upper Upper percentile for trimming (default 0.99)
@@ -30,6 +39,11 @@ trim_weights <- function(weights, lower = 0.01, upper = 0.99) {
 }
 
 #' Compute weighted summary statistics
+#'
+#' The standard error allows for unequal weights and nothing else: it is the
+#' linearised one for a sample drawn with replacement, without strata or
+#' clusters. For a clustered survey use survey_descriptives() in
+#' survey_summary.R, because this one will be too small.
 #' @param df Data frame with weights
 #' @param var Variable to summarise
 #' @param weight_col Weight column name
@@ -41,19 +55,20 @@ weighted_summary <- function(df, var, weight_col = "base_weight", group_col = NU
   }
 
   df %>%
+    filter(!is.na(.data[[var]]), !is.na(.data[[weight_col]])) %>%
     summarise(
       n = n(),
-      weighted_mean = weighted.mean(.data[[var]], .data[[weight_col]], na.rm = TRUE),
+      weighted_mean = weighted.mean(.data[[var]], .data[[weight_col]]),
       weighted_sd = sqrt(
-        sum(.data[[weight_col]] * (.data[[var]] - weighted.mean(.data[[var]], .data[[weight_col]], na.rm = TRUE))^2, na.rm = TRUE) /
-        sum(.data[[weight_col]], na.rm = TRUE)
+        sum(.data[[weight_col]] * (.data[[var]] - weighted_mean)^2) / sum(.data[[weight_col]])
       ),
+      se = sqrt(n / (n - 1) * sum((.data[[weight_col]] * (.data[[var]] - weighted_mean))^2)) /
+        sum(.data[[weight_col]]),
       .groups = "drop"
     ) %>%
     mutate(
-      se = weighted_sd / sqrt(n),
-      ci_lower = weighted_mean - 1.96 * se,
-      ci_upper = weighted_mean + 1.96 * se
+      ci_lower = weighted_mean - qt(0.975, n - 1) * se,
+      ci_upper = weighted_mean + qt(0.975, n - 1) * se
     )
 }
 

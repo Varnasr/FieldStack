@@ -31,7 +31,7 @@ jobs:
           use-public-rspm: true
 
       - name: Install R packages
-        run: install.packages(c("testthat", "survey", "tidyr", "dplyr"))
+        run: install.packages(c("testthat", "survey", "tidyr", "dplyr", "ggplot2"))
         shell: Rscript {0}
 
       # run_all_tests.R calls test_dir("tests"), which fails the job on any
