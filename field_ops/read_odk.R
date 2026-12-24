@@ -15,10 +15,11 @@
 #   `table()` on it returns a row per observed combination rather than per
 #   option. odk_split_multiple() expands it into one 0/1 column per option.
 #
-#   Timestamps. `start` and `end` are ISO 8601 in UTC. Reading them as strings
-#   loses the duration check, which is the most useful HFC there is, and
-#   treating them as local time puts every Indian morning interview in the small
-#   hours of the previous night.
+#   Timestamps. `start` and `end` are ISO 8601, in UTC or in local time with an
+#   offset such as +05:30. Reading them as strings loses the duration check,
+#   which is the most useful HFC there is. Reading UTC as local time puts every
+#   Indian morning interview in the small hours, and dropping the offset moves
+#   every interview five and a half hours later.
 #
 #   Sentinel codes. -999, -99, 98 and 99 are conventionally "don't know" or
 #   "refused" and are numeric in the export, so they enter a mean. A mean age
@@ -27,6 +28,28 @@
 # Nothing here needs a package beyond base R. That is deliberate: this is the
 # first file that runs on a field export, often on somebody's laptop in a
 # district office, and it should not need an install to work.
+
+# Read a timestamp as an instant, honouring a trailing Z or an offset such as
+# +05:30. The same rule as .hfc_parse_time in high_frequency_checks.R, repeated so
+# that this file can be sourced on its own.
+.odk_time <- function(x) {
+  if (inherits(x, "POSIXt") || inherits(x, "Date")) return(as.POSIXct(x))
+  x <- trimws(as.character(x))
+  x[x %in% c("", "NA", "n/a")] <- NA_character_
+  pattern <- "(:[0-9]{2}(\\.[0-9]+)?) ?(Z|[+-][0-9]{2}:?[0-9]{2})$"
+  has_zone <- !is.na(x) & grepl(pattern, x)
+  zone <- ifelse(has_zone, sub(paste0("^.*", pattern), "\\3", x), "Z")
+  digits <- gsub("[^0-9]", "", zone)
+  minutes <- ifelse(zone == "Z", 0,
+                    as.numeric(substr(digits, 1, 2)) * 60 + as.numeric(substr(digits, 3, 4)))
+  minutes <- ifelse(startsWith(zone, "-"), -minutes, minutes)
+
+  plain <- gsub("/", "-", sub("T", " ", sub(pattern, "\\1", x)), fixed = TRUE)
+  out <- as.POSIXct(strptime(plain, "%Y-%m-%d %H:%M:%OS", tz = "UTC"))
+  short <- is.na(out) & !is.na(plain)
+  out[short] <- as.POSIXct(strptime(plain[short], "%Y-%m-%d %H:%M", tz = "UTC"))
+  out - minutes * 60
+}
 
 #' Read an ODK / KoBo / SurveyCTO wide export
 #'
@@ -70,10 +93,7 @@ read_odk <- function(path, strip_groups = TRUE, start = "start", end = "end",
 
   for (col in c(start, end)) {
     if (!is.null(col) && col %in% names(df)) {
-      parsed <- as.POSIXct(df[[col]], tz = "UTC",
-                           tryFormats = c("%Y-%m-%dT%H:%M:%OS", "%Y-%m-%d %H:%M:%OS",
-                                          "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"),
-                           optional = TRUE)
+      parsed <- .odk_time(df[[col]])
       if (!all(is.na(parsed))) df[[col]] <- parsed
     }
   }

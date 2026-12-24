@@ -1,5 +1,6 @@
-# Faceted Plot for Disaggregated Burdens
-library(tidyverse)
+# Faceted plot by category. The figures are made up and describe no real state.
+library(dplyr)
+library(ggplot2)
 
 df <- tibble(
   state = rep(c("Karnataka", "Bihar", "Kerala"), each = 2),
@@ -10,5 +11,5 @@ df <- tibble(
 ggplot(df, aes(x = state, y = burden, fill = type)) +
   geom_col() +
   facet_wrap(~type) +
-  labs(title = "Disease Burden Faceted by Type", x = "State", y = "DALYs") +
+  labs(title = "Disease burden by type (illustrative figures)", x = "State", y = "DALYs") +
   theme_light()

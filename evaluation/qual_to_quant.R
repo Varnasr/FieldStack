@@ -1,5 +1,5 @@
 # Qual to Quant Conversion Example
-library(tibble)
+library(dplyr)
 
 # Simulated qualitative responses
 data <- tibble(

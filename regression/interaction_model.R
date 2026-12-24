@@ -2,4 +2,4 @@
 data(mtcars)
 
 model <- lm(mpg ~ wt * hp, data = mtcars)
-summary(model)
+print(summary(model))

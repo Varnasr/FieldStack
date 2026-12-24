@@ -20,7 +20,7 @@ sample_size_simple <- function(p = 0.5, margin = 0.05, confidence = 0.95, popula
 
 #' Calculate sample size for stratified sampling
 #' @param strata_sizes Vector of stratum population sizes
-#' @param strata_proportions Expected proportion per stratum
+#' @param strata_proportions Expected proportion per stratum, default 0.5
 #' @param margin Margin of error
 #' @param confidence Confidence level
 #' @param allocation Allocation method: "proportional" or "equal"
@@ -33,18 +33,26 @@ sample_size_stratified <- function(strata_sizes, strata_proportions = NULL,
 
   N <- sum(strata_sizes)
   z <- qnorm(1 - (1 - confidence) / 2)
-
-  # Total sample size
-  n_total <- sample_size_simple(p = 0.5, margin = margin, confidence = confidence, population = N)
-
-  # Allocate across strata
-  if (allocation == "proportional") {
-    weights <- strata_sizes / N
-  } else {
-    weights <- rep(1 / k, k)
+  if (length(strata_proportions) != k || any(strata_proportions < 0 | strata_proportions > 1)) {
+    stop("sample_size_stratified: give one proportion between 0 and 1 per stratum",
+         call. = FALSE)
+  }
+  if (!allocation %in% c("proportional", "equal")) {
+    stop("sample_size_stratified: allocation must be proportional or equal", call. = FALSE)
   }
 
-  n_strata <- ceiling(n_total * weights)
+  # Share of the sample each stratum gets
+  share <- if (allocation == "proportional") strata_sizes / N else rep(1 / k, k)
+
+  # Total sample for the margin on the overall proportion. The variance of a
+  # stratified estimate is sum(W^2 * p(1-p) / n_h), so both the proportions and
+  # the allocation matter: equal allocation needs more interviews than
+  # proportional unless the strata are the same size.
+  W <- strata_sizes / N
+  variance <- strata_proportions * (1 - strata_proportions)
+  n_total <- sum(W^2 * variance / share) / ((margin / z)^2 + sum(W * variance) / N)
+
+  n_strata <- pmin(ceiling(n_total * share), strata_sizes)
 
   data.frame(
     stratum = seq_len(k),
@@ -54,13 +62,15 @@ sample_size_stratified <- function(strata_sizes, strata_proportions = NULL,
   )
 }
 
-#' Calculate sample size for cluster randomized designs
+#' Calculate sample size for a proportion from a cluster sample
 #' @param icc Intra-cluster correlation coefficient
 #' @param cluster_size Average number of units per cluster
 #' @param p Expected proportion
 #' @param margin Margin of error
 #' @param confidence Confidence level
-#' @return List with design effect, effective sample size, and clusters needed
+#' @return List with design effect, required sample size, and clusters needed.
+#'   `effective_sample_size` repeats `required_sample_size` for existing code. It
+#'   is misnamed: the effective sample size is `simple_sample_size`.
 sample_size_cluster <- function(icc = 0.05, cluster_size = 30,
                                   p = 0.5, margin = 0.05, confidence = 0.95) {
   # Design effect
@@ -70,13 +80,14 @@ sample_size_cluster <- function(icc = 0.05, cluster_size = 30,
   n_simple <- sample_size_simple(p = p, margin = margin, confidence = confidence)
 
   # Adjusted for clustering
-  n_effective <- ceiling(n_simple * deff)
-  n_clusters <- ceiling(n_effective / cluster_size)
+  n_required <- ceiling(n_simple * deff)
+  n_clusters <- ceiling(n_required / cluster_size)
 
   list(
     design_effect = round(deff, 2),
     simple_sample_size = n_simple,
-    effective_sample_size = n_effective,
+    required_sample_size = n_required,
+    effective_sample_size = n_required,
     clusters_needed = n_clusters,
     total_sample = n_clusters * cluster_size,
     icc = icc,

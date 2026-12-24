@@ -9,13 +9,25 @@
 # to the console, because it has to work on whatever laptop is in the district
 # office on a connection that will not install packages.
 
+# Where this file is, recorded while it is being sourced. Asked for later, from
+# inside the function, the answer is gone, and the report then ran only when the
+# working directory happened to be the repository root.
+.fr_dir <- local({
+  files <- lapply(sys.frames(), function(f) f$ofile)
+  files <- Filter(function(f) is.character(f) && basename(f) == "daily_report.R", files)
+  if (length(files)) dirname(normalizePath(files[[length(files)]])) else "field_ops"
+})
+
 .fr_source_siblings <- function() {
-  here <- tryCatch(dirname(normalizePath(sys.frame(1)$ofile)), error = function(e) NULL)
-  if (is.null(here) || !nzchar(here)) here <- "field_ops"
+  here <- .fr_dir
   for (f in c("high_frequency_checks.R", "enumerator_monitoring.R",
               "gps_checks.R", "read_odk.R")) {
     path <- file.path(here, f)
-    if (file.exists(path)) source(path)
+    if (!file.exists(path)) {
+      stop("field_daily_report: cannot find ", f, " in ", here,
+           ". Keep the field_ops files together.", call. = FALSE)
+    }
+    source(path)
   }
 }
 
@@ -23,7 +35,9 @@
 #'
 #' @param data Either a path to an ODK/KoBo CSV export, or a data frame already
 #'   read. A path is read through read_odk(), which strips group prefixes,
-#'   parses the timestamps and converts sentinel codes.
+#'   parses the timestamps and converts sentinel codes. A "don't know" code is
+#'   an answer, so it counts towards the enumerator's dk_rate and is not
+#'   reported as a blank.
 #' @param id,enumerator Column names.
 #' @param required Variables that must always be answered.
 #' @param ranges Named list of c(min, max) plausible bounds.
@@ -36,7 +50,7 @@
 #'   the same area. Pass it whenever the design allows: without it every
 #'   difference confounds the enumerator with where they were sent.
 #' @param outdir Where the two CSVs go. NULL writes nothing and only returns.
-#' @param tz Local timezone for the working-hours check.
+#' @param tz Local timezone, for the working-hours check and the working days.
 #' @return Invisibly, a list with `issues`, `enumerators` and `outliers`.
 field_daily_report <- function(data, id, enumerator = NULL,
                                required = character(), ranges = list(),
@@ -46,7 +60,11 @@ field_daily_report <- function(data, id, enumerator = NULL,
                                tz = "Asia/Kolkata") {
   .fr_source_siblings()
 
-  df <- if (is.character(data) && length(data) == 1) read_odk(data) else as.data.frame(data)
+  from_file <- is.character(data) && length(data) == 1
+  df <- if (from_file) read_odk(data) else as.data.frame(data)
+  # The same export with its codes left in, for the two questions that turn on
+  # the difference between a code and a blank.
+  coded <- if (from_file) read_odk(data, na_codes = numeric(0)) else df
   if (!nrow(df)) stop("field_daily_report: the export has no rows", call. = FALSE)
 
   duration_arg <- if (!is.null(start) && !is.null(end)) list(start = start, end = end) else NULL
@@ -55,6 +73,12 @@ field_daily_report <- function(data, id, enumerator = NULL,
   issues <- run_hfc(df, id, required = required, ranges = ranges,
                     duration = duration_arg, hours = hours_arg,
                     battery = battery, enumerator = enumerator)
+  if (from_file && nrow(issues)) {
+    blank <- hfc_missing(coded, id, required)
+    false_blank <- issues$check == "missing_required" &
+      !paste(issues$id, issues$variable) %in% paste(blank$id, blank$variable)
+    issues <- issues[!false_blank, , drop = FALSE]
+  }
 
   if (!is.null(gps)) {
     args <- utils::modifyList(list(df = df), gps)
@@ -76,10 +100,10 @@ field_daily_report <- function(data, id, enumerator = NULL,
   enumerators <- outliers <- NULL
   if (!is.null(enumerator)) {
     enumerators <- enumerator_summary(
-      df, enumerator,
+      coded, enumerator,
       date = if (!is.null(start)) start else NULL,
-      duration_minutes = if ("duration_minutes" %in% names(df)) "duration_minutes" else NULL,
-      vars = c(required, names(ranges)))
+      duration_minutes = if ("duration_minutes" %in% names(coded)) "duration_minutes" else NULL,
+      vars = unique(c(required, names(ranges))), tz = tz)
     if (length(outcome_vars)) {
       outliers <- enumerator_outliers(df, enumerator, vars = outcome_vars,
                                       within = within)

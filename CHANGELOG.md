@@ -1,5 +1,21 @@
 # Changelog
 
+## 24 December 2026
+
+- `field_ops`: a timestamp with an offset such as +05:30 is read as that instant.
+  It was read as UTC, so afternoon interviews were reported as outside working
+  hours. Rerun a working-hours check made on such an export.
+- `field_ops`: "don't know" codes count in `dk_rate` and are no longer reported as
+  blanks; blank ids are reported as blank; a shared id names both enumerators; the
+  daily report runs from any folder.
+- `survey_tools`: `sample_size_stratified` uses the proportions and the allocation
+  it is given; `weighted_summary` has a standard error that allows for unequal
+  weights; intervals in `survey_summary.R` use t on clusters minus strata; cluster
+  numbers may restart in each stratum.
+- `evaluation/multi_year_sroi.R` discounts costs as well as benefits.
+- Two demonstration scripts that stopped with an error now run, and the notebooks
+  find their files.
+
 ## [Unreleased](https://github.com/Varnasr/FieldStack/tree/HEAD)
 
 [Full Changelog](https://github.com/Varnasr/FieldStack/compare/v1.0.0...HEAD)

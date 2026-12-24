@@ -13,5 +13,5 @@ R scripts and Quarto templates for generating automated field reports.
 
 ```r
 source("automated_reporting/render_reports.R")
-render_all_notebooks("../notebooks/")
+render_all_notebooks("notebooks")
 ```

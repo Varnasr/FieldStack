@@ -93,6 +93,14 @@ back_check_compare <- function(main, back, id, types, tolerance = list(),
          "resolve them before comparing", call. = FALSE)
   }
 
+  repeated <- intersect(back_id, main_id[duplicated(main_id)])
+  if (length(repeated)) {
+    warning("back_check_compare: ", length(repeated), " back-checked id(s) appear more ",
+            "than once in the main survey, and the first is used: ",
+            paste(repeated, collapse = ", "), ". Resolve the duplicates first.",
+            call. = FALSE)
+  }
+
   matched <- intersect(main_id, back_id)
   unmatched <- data.frame(
     id = c(setdiff(back_id, main_id), setdiff(main_id, back_id)),

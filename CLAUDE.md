@@ -33,21 +33,20 @@ assuming a file exports something.
 main. No schedule: nothing here touches an external service.
 
 ```r
-source("tests/run_all_tests.R")   # 7 files, 119 checks
+source("tests/run_all_tests.R")   # 9 files, 188 checks
 ```
 
-That count was 6 and 37 until 2026-09-23. `field_ops/` arrived in the same
-commit that rewrote 41 lines of this file and left the comment alone, so the
-repository understated its own suite by more than threefold from the day the
-suite tripled. Nothing compares the two.
+The count is what testthat reports: one per **expectation**, and a loop runs some
+of them more than once, so a grep for `expect_` gives a different number. It used
+to be written in four documents and compared with nothing, and it once understated
+the suite by more than threefold. `run_all_tests.R` now compares the four with the
+run and stops on a mismatch. openstacks.dev does not state the number.
 
-119 is what testthat reports, not what a grep counts. `run_all_tests.R` uses
-the summary reporter, which prints one character per **expectation**, and the
-run breaks down as climate_index 3, dhs_stunting 14, education_outcomes 2,
-field_ops 82, health_access_index 3, mel_reshape 2, survey_summary 13. A grep
-for `expect_` in the same files finds 112, because some expectations sit
-inside loops and run more than once. If you update this number, read it off a
-run rather than off the source.
+`test_demo_scripts.R` runs each demonstration script in a process of its own. Two
+of them had never worked: `qual_to_quant.R` called `mutate` without loading dplyr,
+and `waterfall_chart.R` stopped while drawing. `map_visualisation_sf.R`,
+`multicollinearity_check.R`, `qual_coding_example.R` and `reticulate_example.R`
+need packages CI does not install and are not run.
 
 Two things to know before adding a test.
 
@@ -81,6 +80,14 @@ Four things in it are load-bearing and easy to undo:
   stamps UTC and an ordinary 09:00 Bihar interview is 03:30 UTC. Leaving it in
   UTC flags the whole survey, and a field team that gets one useless report
   stops reading the next one.
+- **A timestamp is read with its offset.** Until 24 December 2026 whatever followed
+  the seconds was ignored, so `17:00:00.000+05:30` was read as 17:00 UTC and
+  reported as an interview at 22:30. `.hfc_parse_time` and `.odk_time` are the
+  same function in two files, so that each file can be sourced alone. Change both.
+  A stamp that cannot be read stops the check.
+- **A "don't know" code is an answer.** `read_odk` turns it into NA, so the daily
+  report reads the export a second time with the codes left in for `dk_rate` and
+  for required questions.
 - **Nothing corrects anything.** A check that silently repairs data hides the
   repair from analysis and teaches the enumerator nothing.
 

@@ -5,7 +5,9 @@
 #' @param df Data frame with survey data
 #' @param weight_col Weight column name
 #' @param strata_col Strata column (optional)
-#' @param cluster_col Cluster/PSU column (optional)
+#' @param cluster_col Cluster/PSU column (optional). Numbers may restart in each
+#'   stratum, as they do in DHS files: cluster 1 of one stratum and cluster 1 of
+#'   another are taken as different clusters.
 #' @return Survey design object
 create_survey_design <- function(df, weight_col = "weight",
                                    strata_col = NULL, cluster_col = NULL) {
@@ -27,9 +29,15 @@ create_survey_design <- function(df, weight_col = "weight",
     ids = formula_parts$ids,
     strata = formula_parts$strata,
     weights = as.formula(paste0("~", weight_col)),
-    data = df
+    data = df,
+    nest = TRUE
   )
 }
+
+# Degrees of freedom of the design, clusters minus strata. confint() uses the
+# normal distribution unless told otherwise, which makes the interval too narrow
+# when there are few clusters.
+.design_df <- function(design) max(1, survey::degf(design))
 
 #' Compute weighted descriptive statistics for numeric variables
 #' @param design Survey design object
@@ -38,7 +46,7 @@ create_survey_design <- function(df, weight_col = "weight",
 survey_descriptives <- function(design, vars) {
   results <- lapply(vars, function(v) {
     mean_est <- survey::svymean(as.formula(paste0("~", v)), design, na.rm = TRUE)
-    ci <- confint(mean_est)
+    ci <- confint(mean_est, df = .design_df(design))
     data.frame(
       variable = v,
       mean = as.numeric(mean_est),
@@ -56,7 +64,7 @@ survey_descriptives <- function(design, vars) {
 #' @return Data frame with proportions and CIs
 survey_proportions <- function(design, var) {
   prop_est <- survey::svymean(as.formula(paste0("~factor(", var, ")")), design, na.rm = TRUE)
-  ci <- confint(prop_est)
+  ci <- confint(prop_est, df = .design_df(design))
   data.frame(
     category = names(coef(prop_est)),
     proportion = as.numeric(coef(prop_est)),

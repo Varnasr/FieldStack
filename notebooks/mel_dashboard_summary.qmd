@@ -20,7 +20,7 @@ df_long <- df %>%
   pivot_longer(-Indicator, names_to = "District", values_to = "Score")
 
 # Save as dashboard-ready CSV
-write.csv(df_long, "dashboard_export.csv", row.names = FALSE)
+write.csv(df_long, "../sample_data/dashboard_export.csv", row.names = FALSE)
 
 # Display preview table
 head(df_long)

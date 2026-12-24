@@ -44,6 +44,43 @@
   invisible(TRUE)
 }
 
+# Read a timestamp as an instant. Some exports write UTC with a trailing Z and
+# some write local time with an offset, such as 09:00:00.000+05:30. R's own
+# as.POSIXct ignores whatever follows the seconds, so a 17:00 interview in Bihar
+# written with its offset was read as 17:00 UTC and reported as 22:30. A stamp with
+# no zone is taken as UTC, as before.
+.hfc_parse_time <- function(x) {
+  if (inherits(x, "POSIXt") || inherits(x, "Date")) return(as.POSIXct(x))
+  x <- trimws(as.character(x))
+  x[x %in% c("", "NA", "n/a")] <- NA_character_
+  pattern <- "(:[0-9]{2}(\\.[0-9]+)?) ?(Z|[+-][0-9]{2}:?[0-9]{2})$"
+  has_zone <- !is.na(x) & grepl(pattern, x)
+  zone <- ifelse(has_zone, sub(paste0("^.*", pattern), "\\3", x), "Z")
+  digits <- gsub("[^0-9]", "", zone)
+  minutes <- ifelse(zone == "Z", 0,
+                    as.numeric(substr(digits, 1, 2)) * 60 + as.numeric(substr(digits, 3, 4)))
+  minutes <- ifelse(startsWith(zone, "-"), -minutes, minutes)
+
+  plain <- gsub("/", "-", sub("T", " ", sub(pattern, "\\1", x)), fixed = TRUE)
+  out <- as.POSIXct(strptime(plain, "%Y-%m-%d %H:%M:%OS", tz = "UTC"))
+  short <- is.na(out) & !is.na(plain)
+  out[short] <- as.POSIXct(strptime(plain[short], "%Y-%m-%d %H:%M", tz = "UTC"))
+  out - minutes * 60
+}
+
+.hfc_time <- function(x, column, fn) {
+  given <- !is.na(x) & nzchar(trimws(as.character(x)))
+  out <- .hfc_parse_time(x)
+  failed <- given & is.na(out)
+  if (any(failed)) {
+    # Dropping these quietly would switch the check off for them.
+    stop(fn, ": ", sum(failed), " value(s) in ", column, " are not timestamps this ",
+         "can read, for example '", as.character(x)[failed][1], "'. Use ",
+         "YYYY-MM-DD HH:MM:SS, with or without a zone offset.", call. = FALSE)
+  }
+  out
+}
+
 #' Duplicate identifiers
 #'
 #' The first check to run and the one that most often fires. A duplicate is
@@ -58,14 +95,21 @@
 hfc_duplicates <- function(df, id) {
   .hfc_require_cols(df, id, "hfc_duplicates")
   key <- as.character(df[[id]])
-  dup_values <- unique(key[duplicated(key)])
-  if (!length(dup_values)) return(.hfc_empty())
+  # A blank id is its own fault. Two of them are not two copies of one household.
+  blank <- is.na(key) | !nzchar(trimws(key))
+  out <- list()
+  if (any(blank)) {
+    out <- list(.hfc_issue("missing_id", "error", NA, id, NA,
+                           sprintf("%d submission(s) have no id", sum(blank))))
+  }
+  dup_values <- unique(key[duplicated(key) & !blank])
+  if (!length(dup_values) && !length(out)) return(.hfc_empty())
 
-  out <- lapply(dup_values, function(v) {
+  out <- c(out, lapply(dup_values, function(v) {
     n <- sum(key == v, na.rm = TRUE)
     .hfc_issue("duplicate_id", "error", v, id, v,
                sprintf("%d submissions share this id", n))
-  })
+  }))
   do.call(rbind, out)
 }
 
@@ -155,8 +199,8 @@ hfc_range <- function(df, id, spec) {
 #'   instrument takes.
 hfc_duration <- function(df, id, start, end, min_minutes = 15, max_minutes = 180) {
   .hfc_require_cols(df, c(id, start, end), "hfc_duration")
-  t0 <- as.POSIXct(df[[start]], tz = "UTC")
-  t1 <- as.POSIXct(df[[end]], tz = "UTC")
+  t0 <- .hfc_time(df[[start]], start, "hfc_duration")
+  t1 <- .hfc_time(df[[end]], end, "hfc_duration")
   mins <- as.numeric(difftime(t1, t0, units = "mins"))
 
   out <- list()
@@ -199,7 +243,7 @@ hfc_duration <- function(df, id, start, end, min_minutes = 15, max_minutes = 180
 hfc_outside_hours <- function(df, id, timestamp, earliest_hour = 6,
                               latest_hour = 21, tz = "Asia/Kolkata") {
   .hfc_require_cols(df, c(id, timestamp), "hfc_outside_hours")
-  ts <- as.POSIXct(df[[timestamp]], tz = "UTC")
+  ts <- .hfc_time(df[[timestamp]], timestamp, "hfc_outside_hours")
   local_hour <- as.numeric(format(ts, "%H", tz = tz)) +
     as.numeric(format(ts, "%M", tz = tz)) / 60
   bad <- !is.na(local_hour) & (local_hour < earliest_hour | local_hour >= latest_hour)
@@ -278,8 +322,11 @@ run_hfc <- function(df, id, required = character(), ranges = list(),
 
   if (!is.null(enumerator)) {
     .hfc_require_cols(df, enumerator, "run_hfc")
-    lookup <- stats::setNames(as.character(df[[enumerator]]), as.character(df[[id]]))
-    issues$enumerator <- unname(lookup[issues$id])
+    # Where two enumerators submitted the same id, name both. Taking the first
+    # would put one person's blank or short interview against the other.
+    who <- tapply(as.character(df[[enumerator]]), as.character(df[[id]]),
+                  function(e) paste(sort(unique(e[!is.na(e)])), collapse = ", "))
+    issues$enumerator <- unname(as.vector(who[issues$id]))
   }
 
   severity_order <- match(issues$severity, c("error", "warning", "note"))

@@ -1,7 +1,7 @@
 # Automated Report Rendering
 # Batch render Quarto/R Markdown notebooks to HTML or PDF
 
-library(tidyverse)
+library(dplyr)
 
 #' Render a single Quarto document
 #' @param input Path to .qmd file
@@ -14,7 +14,10 @@ render_notebook <- function(input, output_format = "html", output_dir = NULL) {
   }
 
   if (requireNamespace("quarto", quietly = TRUE)) {
-    quarto::quarto_render(input, output_format = output_format, output_file = output_dir)
+    # --output-dir is an option of the quarto command. output_file expects the
+    # name of a file, so a directory passed there is not used as one.
+    extra <- if (is.null(output_dir)) NULL else c("--output-dir", normalizePath(output_dir))
+    quarto::quarto_render(input, output_format = output_format, quarto_args = extra)
   } else if (requireNamespace("rmarkdown", quietly = TRUE)) {
     rmarkdown::render(input, output_format = paste0(output_format, "_document"),
                        output_dir = output_dir)
@@ -63,8 +66,8 @@ report_summary <- function(results) {
     ) %>%
     summarise(
       total = n(),
-      rendered = sum(rendered),
-      failed = sum(!rendered)
+      failed = sum(!rendered),
+      rendered = sum(rendered)
     )
 }
 
@@ -73,6 +76,6 @@ if (sys.nframe() == 0) {
   cat("=== Automated Report Renderer ===\n")
   cat("Usage:\n")
   cat("  source('automated_reporting/render_reports.R')\n")
-  cat("  render_all_notebooks('../notebooks/', output_format = 'html')\n")
+  cat("  render_all_notebooks('notebooks', output_format = 'html')\n")
   cat("  render_notebook('path/to/notebook.qmd', 'pdf')\n")
 }

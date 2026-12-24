@@ -34,6 +34,13 @@
   invisible(TRUE)
 }
 
+# The working day a timestamp belongs to. as.Date() on a UTC stamp puts an
+# interview started before 05:30 in India on the day before.
+.em_local_date <- function(x, tz) {
+  if (inherits(x, "POSIXt")) return(as.Date(format(x, "%Y-%m-%d", tz = tz)))
+  as.Date(x)
+}
+
 #' Per-enumerator workload and data-quality summary
 #'
 #' The table a field manager reads each morning: how much each person did, how
@@ -46,13 +53,15 @@
 #'   survey started, so a week of leave does not read as low productivity.
 #' @param duration_minutes Optional numeric column of interview length.
 #' @param vars Optional variables to compute a missingness rate over.
+#' @param tz Timezone of the fieldwork, used when `date` is a timestamp.
 #' @param dk_codes Values that count as "don't know" or refusal. The defaults
 #'   cover the usual ODK and Stata conventions; extend for your own instrument.
 #' @return One row per enumerator.
 enumerator_summary <- function(df, enumerator, date = NULL,
                                duration_minutes = NULL, vars = character(),
                                dk_codes = c(-999, -998, -99, -88, 98, 99,
-                                            "don't know", "dont know", "dk", "refused")) {
+                                            "don't know", "dont know", "dk", "refused"),
+                               tz = "Asia/Kolkata") {
   .em_require_cols(df, c(enumerator, date, duration_minutes, vars),
                    "enumerator_summary")
   keys <- as.character(df[[enumerator]])
@@ -64,7 +73,7 @@ enumerator_summary <- function(df, enumerator, date = NULL,
     out <- list(enumerator = e, n_interviews = n)
 
     if (!is.null(date)) {
-      days <- unique(as.Date(part[[date]]))
+      days <- unique(.em_local_date(part[[date]], tz))
       days <- days[!is.na(days)]
       out$days_worked <- length(days)
       out$per_day <- if (length(days)) round(n / length(days), 2) else NA_real_
@@ -171,11 +180,13 @@ enumerator_outliers <- function(df, enumerator, vars, within = NULL,
 #'
 #' @param df Data frame of submissions.
 #' @param enumerator,date Column names.
+#' @param tz Timezone of the fieldwork, used when `date` is a timestamp.
 #' @param max_per_day Threshold. Set it from the instrument's timed length and
 #'   the travel between households, not from a round number.
-enumerator_daily_load <- function(df, enumerator, date, max_per_day = 10) {
+enumerator_daily_load <- function(df, enumerator, date, max_per_day = 10,
+                                  tz = "Asia/Kolkata") {
   .em_require_cols(df, c(enumerator, date), "enumerator_daily_load")
-  d <- as.Date(df[[date]])
+  d <- .em_local_date(df[[date]], tz)
   tab <- as.data.frame(table(enumerator = as.character(df[[enumerator]]),
                              date = as.character(d)),
                        stringsAsFactors = FALSE)

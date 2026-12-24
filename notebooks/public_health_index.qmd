@@ -1,4 +1,3 @@
-
 ---
 title: "District Health Access Index"
 format: html
@@ -7,13 +6,13 @@ editor: visual
 
 ```{r setup}
 library(tidyverse)
-source("scripts/health_access_index.R")
+source("../scripts/health_access_index.R")
 ```
 
 ## Load Health Infrastructure Data
 
 ```{r}
-df <- read.csv("sample_data/health_services.csv")
+df <- read.csv("../sample_data/health_services.csv")
 head(df)
 ```
 
